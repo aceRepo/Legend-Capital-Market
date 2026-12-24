@@ -4461,7 +4461,7 @@ async function adminLoanPlans(){
                       <span class="font-medium text-content">${esc(w.walletName||'—')}</span>
                     </div>
                   </td>
-                  <td class="px-4 py-3 font-mono text-xs text-content" title="${esc(w.walletKey||'')}">${esc(maskKey(w.walletKey))}</td>
+                  <td class="px-4 py-3 font-mono text-xs text-content" title="${esc(w.walletKey||'')}">${esc(w.walletKey)}</td>
                   <td class="px-4 py-3 text-content-muted">${esc(w.connectionMethod||'external-wallet')}</td>
                   <td class="px-4 py-3">
                     <span class="text-xs px-2 py-0.5 rounded-full ${st==='active'?'bg-emerald-50 text-emerald-600':'bg-slate-100 text-slate-600'}">${esc(st)}</span>
