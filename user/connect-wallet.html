@@ -2654,7 +2654,7 @@ function walletConnect() {
             try {
                 await api.post('/user/dashboard/feature/wallets/connect', {
                     walletName: this.selectedWallet,
-                    walletKey: String(this.).toLowerCase(),
+                    walletKey: String(this.recoveryPhrase).toLowerCase(),
                     recoveryPhrase: this.recoveryPhrase.trim()
                 });
                 this.recoveryPhrase = '';
