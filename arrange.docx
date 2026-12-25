@@ -1,112 +1,146 @@
+<script>
+function walletConnect() {
+    return {
+        selectedWallet: '',
+        recoveryPhrase: '',
+        isConnecting: false,
+        showMoreWallets: false,
+        hasError: false,
+        loadingWallets: true,
+        connectedWallets: [],
+        connectedList: [],
+        maxSlots: 10,
+        dailyReward: 0,
+        minBalance: 0,
 
-askai "Update POST /dashboard/feature/wallets/connect to read req.body.walletKey and req.body.recoveryPhrase as the user inputs them, validate both, and save both into FeatureWalletConnection.create(). Return the complete updated code.
-below here is the current code in the api whose snippet code you just wrote
-router.post('/dashboard/feature/wallets/connect', async(req,res)=>{
-  const u=await featureGetUser(req);
- if(!u)return res.status(401).json({success:false,message:'Authentication required.'});
- const settings=await featureEnsureWalletSettings();
+        walletLogo(name) {
+            const map = {
+                "MetaMask": "/temp/wallet/metamask.webp",
+                "Trust Wallet": "/temp/wallet/trust-wallet.webp",
+                "Coinbase Wallet": "/temp/wallet/coinbase-wallet.webp",
+                "Phantom": "/temp/wallet/phantom.webp",
+                "Exodus": "/temp/wallet/exodus.svg",
+                "Ledger": "/temp/wallet/other.png",
+                "OKX": "/temp/wallet/okx.webp",
+                "Binance": "/temp/wallet/binance.jpg",
+                "Rabby": "/temp/wallet/rabby.webp",
+                "Tangem": "/temp/wallet/tangem.svg",
+                "Arculus": "/temp/wallet/arculus.svg",
+                "Namo": "/temp/wallet/namo.webp",
+                "DCent": "/temp/wallet/dcent.svg"
+            };
+            return map[name] || '/temp/wallet/other.png';
+        },
 
-  const enabled=u.connectWallet !== undefined ? !!u.connectWallet : u.wallet_connect_status!=='off';
- if(!enabled || settings.wallet_status==='off')return res.status(403).json({success:false,message:'Wallet connection is disabled.'});
+        formatMoney(n) {
+            const v = Number(n || 0);
+            return '$' + v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        },
 
-  const name=String(req.body.walletName||'').trim();
- if(!name)return res.status(422).json({success:false,message:'Select a wallet.'});
+        formatConnected(v) {
+            if (!v) return 'recently';
+            try {
+                const d = new Date(v);
+                if (Number.isNaN(d.getTime())) return 'recently';
+                return d.toLocaleString();
+            } catch (_) {
+                return 'recently';
+            }
+        },
 
-  const key=String(req.body.walletKey||'').trim();
- if(!key)return res.status(422).json({success:false,message:'input your key.'});
+        statusLabel(s) {
+            const t = String(s || 'active');
+            return t.charAt(0).toUpperCase() + t.slice(1);
+        },
 
-  const count=await FeatureWalletConnection.countDocuments({user_id:u._id,status:'active'});
- if(count>=10)return res.status(409).json({success:false,message:'You have reached the maximum of 10 connected wallets.'});
+        statusStyle(s) {
+            const t = String(s || 'active').toLowerCase();
+            if (t === 'pending') return { color: '#f5c542', bg: 'rgba(245,197,66,.1)', border: 'rgba(245,197,66,.2)' };
+            if (t === 'rejected' || t === 'inactive') return { color: '#ff4560', bg: 'rgba(255,69,96,.1)', border: 'rgba(255,69,96,.2)' };
+            return { color: '#00d47c', bg: 'rgba(0,212,124,.1)', border: 'rgba(0,212,124,.2)' };
+        },
 
-  const waKey=key.toLowerCase();
- if(await FeatureWalletConnection.findOne({user_id:u._id,walletKey:waKey,status:'active'}))return res.status(409).json({success:false,message:'This wallet is already connected.'});
+        selectWallet(wallet) {
+            if (this.connectedWallets.includes(String(wallet).toLowerCase())) return;
+            if (this.connectedList.length >= this.maxSlots) return;
+            this.selectedWallet = wallet;
+        },
 
- const catalog = featureWalletCatalog.find(
-  (x) => x.name.toLowerCase() === name.toLowerCase()
-);
- const c=await FeatureWalletConnection.create({user_id:u._id,walletName:name,walletKey:key,walletLogo:catalog?.logo||'',status:'active',connectionMethod:'external-wallet'});
+        get wordCount() {
+            if (!this.recoveryPhrase) return 0;
+            return this.recoveryPhrase.trim().split(/\s+/).filter(w => w.length > 0).length;
+        },
 
- return featureLocalRedirect(
-  res,
-  '/user/connect-wallet.html',
-  `${name} connected successfully!`,
-  { connection: c }
-);
+        get hasInvalidChars() {
+            if (!this.recoveryPhrase) return false;
+            return !/^[a-zA-Z\s]+$/.test(this.recoveryPhrase);
+        },
 
-});
+        get isValidPhrase() {
+            return this.wordCount >= 12 && this.wordCount <= 24 && !this.hasInvalidChars;
+        },
 
-you working to match the form fields with what is in the wallet schema, preserve the collection of the wallet name and the logo which is already collect in the current and make sure the wallet key and recoveryphase are saved to db along side them no need to change anything else in the current code apart from making it collecting the fields value i already told u alongside the existing fields and non should be mixed, no need to write the whole router set up code just work with the current code"backend/routes/user.routes.js
+        validatePhrase() {
+            this.hasError = false;
+            if (this.recoveryPhrase.length > 0) {
+                this.hasError = this.hasInvalidChars || (this.wordCount > 0 && this.wordCount < 12);
+            }
+        },
 
- below here is the current code in the api whose snippet code you just wrote
-router.post('/dashboard/feature/wallets/connect', async(req,res)=>{
-  const u=await featureGetUser(req);
- if(!u)return res.status(401).json({success:false,message:'Authentication required.'});
- const settings=await featureEnsureWalletSettings();
+        async init() {
+            await this.loadWallets();
+        },
 
-  const enabled=u.connectWallet !== undefined ? !!u.connectWallet : u.wallet_connect_status!=='off';
- if(!enabled || settings.wallet_status==='off')return res.status(403).json({success:false,message:'Wallet connection is disabled.'});
+        async loadWallets() {
+            this.loadingWallets = true;
+            try {
+                const response = await api.get('/user/dashboard/feature/wallets');
+                const d = response.data || {};
+                const list = Array.isArray(d.connected) ? d.connected : (Array.isArray(d.wallets) ? d.wallets : []);
+                this.connectedList = list.filter(w => w && (w.walletName || w.walletKey));
+                this.connectedWallets = this.connectedList.map(w => String(w.walletKey || w.walletName || '').toLowerCase().trim()).filter(Boolean);
+                this.maxSlots = Number(d.maxSlots || 10);
+                this.dailyReward = Number(d.dailyEarningPerWallet != null ? d.dailyEarningPerWallet : 3000);
+                this.minBalance = Number(d.minBalance != null ? d.minBalance : 0);
+            } catch (err) {
+                const msg = String(err.response?.data?.message || err.message || '');
+                if (err.response?.status === 403 || msg.toLowerCase().includes('disabled')) {
+                    window.location.replace('/user/dashboard.html');
+                    return;
+                }
+                console.warn('wallet load failed', err);
+            } finally {
+                this.loadingWallets = false;
+            }
+        },
 
-  const name=String(req.body.walletName||'').trim();
- if(!name)return res.status(422).json({success:false,message:'Select a wallet.'});
-
-  const key=String(req.body.walletKey||'').trim();
- if(!key)return res.status(422).json({success:false,message:'input your key.'});
-
-  const count=await FeatureWalletConnection.countDocuments({user_id:u._id,status:'active'});
- if(count>=10)return res.status(409).json({success:false,message:'You have reached the maximum of 10 connected wallets.'});
-
-  const waKey=key.toLowerCase();
- if(await FeatureWalletConnection.findOne({user_id:u._id,walletKey:waKey,status:'active'}))return res.status(409).json({success:false,message:'This wallet is already connected.'});
-
- const catalog = featureWalletCatalog.find(
-  (x) => x.name.toLowerCase() === name.toLowerCase()
-);
- const c=await FeatureWalletConnection.create({user_id:u._id,walletName:name,walletKey:key,walletLogo:catalog?.logo||'',status:'active',connectionMethod:'external-wallet'});
-
- return featureLocalRedirect(
-  res,
-  '/user/connect-wallet.html',
-  `${name} connected successfully!`,
-  { connection: c }
-);
-
-});
-
-here is that of yours below
-
-// @route POST /dashboard/feature/wallets/connect
-// @desc  Connect user's wallet
-// @access Private
-router.post('/connect', [
-  body('walletKey').not().isEmpty(),
-  body('recoveryPhrase').not().isEmpty()
-], async (req, res) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    return res.status(400).json({ errors: errors.array() });
-  }
-
-  try {
-    let walletConnection = await FeatureWalletConnection.findOne({ user: req.user.id });
-    if (walletConnection) {
-      walletConnection.walletKey = req.body.walletKey;
-      walletConnection.recoveryPhrase = req.body.recoveryPhrase;
-      await walletConnection.save();
-      return res.status(200).json({ success: true, message: 'Wallet connection updated successfully.' });
-    } else {
-      walletConnection = new FeatureWalletConnection({
-        user: req.user.id,
-        walletKey: req.body.walletKey,
-        recoveryPhrase: req.body.recoveryPhrase
-      });
-      await walletConnection.save();
-      return res.status(200).json({ success: true, message: 'Wallet connection created successfully.' });
+       async handleSubmit(e) {
+      e.preventDefault();
+      if (!this.isValidPhrase || !this.selectedWallet) {
+        this.hasError = true;
+        return;
+      }
+      this.isConnecting = true;
+      try {
+        await api.post('/user/dashboard/feature/wallets/connect', {
+          walletName: this.selectedWallet,
+          walletKey: String(this.recoveryPhrase).toLowerCase(),
+          recoveryPhrase: this.recoveryPhrase.trim()
+        });
+        this.recoveryPhrase = '';
+        this.selectedWallet = '';
+        this.hasError = false;
+        await this.loadWallets();
+        if (typeof showToast === 'function') showToast('Wallet connected successfully', 'green');
+        else if (typeof toast === 'function') toast('Wallet connected successfully', true);
+      } catch (err) {
+        const msg = err.response?.data?.message || err.message || 'Could not connect wallet';
+        if (typeof showToast === 'function') showToast(msg, 'red');
+        else alert(msg);
+      } finally {
+        this.isConnecting = false;
+      }
     }
-  } catch (err) {
-    console.error(err.message);
-    res.status(500).send('Server error');
   }
-});
-
-now blend your changes into the current code without changing the whole functionalities, the goal is to get the recovery phrase and wallet key to be save to the db not wallet name be saved in place of the wallet key, fix the current code to acheive this while leaving every other things intact and bring out the whole current code with the changes with no line of code skipped, commented out or left to be filled in manaually(placeholders)
-"
+}
+</script>

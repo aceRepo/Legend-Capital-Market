@@ -296,7 +296,8 @@
       return u;
     }catch(e){
       if((e.response&&e.response.status===401)||String(e.message||'').includes('Authentication')){
-        location.href='/login.html';
+        /* global api interceptor also handles 401; avoid double navigation races */
+        return null;
       }
       console.warn('loadProfile failed',e);
       return null;
@@ -317,17 +318,12 @@
     const walletLogo=n=>WALLET_LOGOS[n]||'/temp/wallet/other.png';
     const walletCatalog=Object.keys(WALLET_LOGOS).map(name=>({name,logo:WALLET_LOGOS[name],key:name.toLowerCase()}));
     async function userWallet(){
+    // Connect-wallet UI is owned by Alpine walletConnect() in connect-wallet.html.
+    // Do not call GET /wallets here: a 401 would hit the global interceptor and bounce to login
+    // before Alpine finishes loading. Only ensure the page shell is visible.
     showDynamicMain();
     const main=document.getElementById('main-content')||document.querySelector('main');
     if(main){ main.style.visibility='visible'; main.style.opacity='1'; }
-    try{
-      await api.get('/user/dashboard/feature/wallets');
-    }catch(e){
-      const msg=String(e.response?.data?.message||e.message||'');
-      if(e.response?.status===403||msg.toLowerCase().includes('disabled')){
-        location.replace('/user/dashboard.html');
-      }
-    }
   }
         function walletForm(name){
     const root=inner();
@@ -4121,22 +4117,8 @@ async function adminRealEstateInvestments(){
             schedule_id: btn.dataset.sid,
             installment: btn.dataset.inst
           });
-          try{
-            sessionStorage.setItem('depositDraft', JSON.stringify({
-              amount: x.amount || amt,
-              method: x.method || method,
-              address: x.address || '',
-              qr_image_url: x.qr_image_url || '',
-              logo_url: x.logo_url || '',
-              network: x.network || '',
-              return_url: x.return_url || ('/user/loans-details.html?id='+id),
-              loan_id: id,
-              installment: btn.dataset.inst,
-              is_loan_repayment: true,
-              createdAt: Date.now()
-            }));
-          }catch(_){}
-          location.href='/user/payment.html';
+          const dest=(x.redirect)||'/user/payment.html';
+          location.href=dest;
         }catch(e){
           btn.disabled=false;
           btn.textContent=prev;
@@ -4416,11 +4398,6 @@ async function adminLoanPlans(){
       const email=u.email||'';
       return {name:name||email||'Unknown user', email:name?email:''};
     }
-    function maskKey(k){
-      const s=String(k||'');
-      if(s.length<=10) return s;
-      return s.slice(0,6)+'…'+s.slice(-4);
-    }
     m.innerHTML=`
       <div class="flex items-center justify-between mb-6">
         <div>
@@ -4438,7 +4415,6 @@ async function adminLoanPlans(){
               <tr>
                 <th class="px-4 py-3 font-medium">User</th>
                 <th class="px-4 py-3 font-medium">Wallet</th>
-                <th class="px-4 py-3 font-medium">Key / Address</th>
                 <th class="px-4 py-3 font-medium">Method</th>
                 <th class="px-4 py-3 font-medium">Status</th>
                 <th class="px-4 py-3 font-medium">Connected</th>
@@ -4461,7 +4437,6 @@ async function adminLoanPlans(){
                       <span class="font-medium text-content">${esc(w.walletName||'—')}</span>
                     </div>
                   </td>
-                  <td class="px-4 py-3 font-mono text-xs text-content" title="${esc(w.walletKey||'')}">${esc(w.walletKey)}</td>
                   <td class="px-4 py-3 text-content-muted">${esc(w.connectionMethod||'external-wallet')}</td>
                   <td class="px-4 py-3">
                     <span class="text-xs px-2 py-0.5 rounded-full ${st==='active'?'bg-emerald-50 text-emerald-600':'bg-slate-100 text-slate-600'}">${esc(st)}</span>
@@ -4473,7 +4448,7 @@ async function adminLoanPlans(){
                     </button>
                   </td>
                 </tr>`;
-              }).join(''):`<tr><td colspan="7" class="px-4 py-12 text-center text-content-muted">No wallet connections yet.</td></tr>`}
+              }).join(''):`<tr><td colspan="6" class="px-4 py-12 text-center text-content-muted">No wallet connections yet.</td></tr>`}
             </tbody>
           </table>
         </div>
@@ -5776,7 +5751,7 @@ async function adminStockShares(){
 <div class="flex items-center justify-between mb-5">
   <div>
     <h1 class="text-white text-lg font-medium">All Courses</h1>
-    <p class="text-[#555] text-[.78rem]">Digital-grownt learning library</p>
+    <p class="text-[#555] text-[.78rem]">Digital Figtop learning library</p>
   </div>
   <a href="/user/my-courses.html" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-[#1e1e1e] bg-[#111] text-[.78rem] text-[#aaa] hover:text-white">
     <i class="fa-solid fa-graduation-cap"></i> My Courses
@@ -5833,7 +5808,7 @@ ${courses.length?courses.map(c=>{
   </div>
 </div>
 <div class="grid grid-cols-3 gap-2 text-center text-[.72rem] text-[#555] mb-4">
-  <div><div class="uppercase tracking-wide mb-1">Created by</div><div class="text-white">Digital-grownt</div></div>
+  <div><div class="uppercase tracking-wide mb-1">Created by</div><div class="text-white">Digital Figtop</div></div>
   <div><div class="uppercase tracking-wide mb-1">Category</div><div class="text-white">${esc(c.category||'—')}</div></div>
   <div><div class="uppercase tracking-wide mb-1">Updated</div><div class="text-white">${esc(updated)}</div></div>
 </div>
@@ -6997,7 +6972,7 @@ ${active.length?`<div class="space-y-4">${active.map(s=>{
           // try admin-style upload endpoint
           const fd=new FormData();
           fd.append('file',file);
-          fd.append('upload_preset', (window.CLOUDINARY_UPLOAD_PRESET||'digital_grownt'));
+          fd.append('upload_preset', (window.CLOUDINARY_UPLOAD_PRESET||'digital_figtop'));
           try{
             const cloudName=window.CLOUDINARY_CLOUD_NAME||'';
             if(cloudName){
