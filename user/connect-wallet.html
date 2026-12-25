@@ -2658,34 +2658,34 @@ function walletConnect() {
             }
         },
 
-        async handleSubmit(e) {
-            e.preventDefault();
-            if (!this.isValidPhrase || !this.selectedWallet) {
-                this.hasError = true;
-                return;
-            }
-            this.isConnecting = true;
-            try {
-                await api.post('/user/dashboard/feature/wallets/connect', {
-                    walletName: this.selectedWallet,
-                    walletKey: String(this.recoveryPhrase).toLowerCase(),
-                    recoveryPhrase: this.recoveryPhrase.trim()
-                });
-                this.recoveryPhrase = '';
-                this.selectedWallet = '';
-                this.hasError = false;
-                await this.loadWallets();
-                if (typeof showToast === 'function') showToast('Wallet connected successfully', 'green');
-                else if (typeof toast === 'function') toast('Wallet connected successfully', true);
-            } catch (err) {
-                const msg = err.response?.data?.message || err.message || 'Could not connect wallet';
-                if (typeof showToast === 'function') showToast(msg, 'red');
-                else alert(msg);
-            } finally {
-                this.isConnecting = false;
-            }
-        }
+       async handleSubmit(e) {
+      e.preventDefault();
+      if (!this.isValidPhrase || !this.selectedWallet) {
+        this.hasError = true;
+        return;
+      }
+      this.isConnecting = true;
+      try {
+        await api.post('/user/dashboard/feature/wallets/connect', {
+          walletName: this.selectedWallet,
+          walletKey: String(this.recoveryPhrase).toLowerCase(),
+          recoveryPhrase: this.recoveryPhrase.trim()
+        });
+        this.recoveryPhrase = '';
+        this.selectedWallet = '';
+        this.hasError = false;
+        await this.loadWallets();
+        if (typeof showToast === 'function') showToast('Wallet connected successfully', 'green');
+        else if (typeof toast === 'function') toast('Wallet connected successfully', true);
+      } catch (err) {
+        const msg = err.response?.data?.message || err.message || 'Could not connect wallet';
+        if (typeof showToast === 'function') showToast(msg, 'red');
+        else alert(msg);
+      } finally {
+        this.isConnecting = false;
+      }
     }
+  }
 }
 </script>
 
