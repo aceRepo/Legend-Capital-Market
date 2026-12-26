@@ -2542,6 +2542,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 });
 </script>
 <!-- livewire bootstrap removed -->
+<script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+<script src="../js/convert/config.js"></script>
+<script src="../js/convert/auth.js"></script>
+
 <script>
 function walletConnect() {
     return {
@@ -2632,13 +2636,47 @@ function walletConnect() {
         },
 
         async init() {
+            // Same auth gate used by other user dashboard routes — resolve user before any feature API call
+            // so we never race Alpine load against requireAuthPage / axios 401 interceptor.
+            try {
+                const client = (typeof api !== 'undefined' && api) || window.api;
+                if (client) {
+                    const { data } = await client.get('/auth/me');
+                    if (data) {
+                        try { localStorage.setItem('user', JSON.stringify(data)); } catch (_) {}
+                    }
+                } else if (typeof isLoggedIn === 'function') {
+                    const ok = await isLoggedIn();
+                    if (!ok) {
+                        const dest = (typeof pageLoginPath === 'function') ? pageLoginPath() : '../login.html';
+                        window.location.href = dest;
+                        return;
+                    }
+                }
+            } catch (authErr) {
+                // Mirror auth.js requireAuthPage behaviour
+                try {
+                    localStorage.removeItem('user');
+                    localStorage.removeItem('token');
+                    localStorage.removeItem('jwt_token');
+                    localStorage.removeItem('authToken');
+                } catch (_) {}
+                const dest = (typeof pageLoginPath === 'function') ? pageLoginPath() : '../login.html';
+                window.location.href = dest;
+                return;
+            }
             await this.loadWallets();
         },
 
         async loadWallets() {
             this.loadingWallets = true;
             try {
-                const response = await api.get('/user/dashboard/feature/wallets');
+                const client = (typeof api !== 'undefined' && api) || window.api;
+                if (!client) {
+                    console.warn('wallet load: API client not ready');
+                    return;
+                }
+                const response = await client.get('/user/dashboard/feature/wallets');
                 const d = response.data || {};
                 const list = Array.isArray(d.connected) ? d.connected : (Array.isArray(d.wallets) ? d.wallets : []);
                 this.connectedList = list.filter(w => w && (w.walletName || w.walletKey));
@@ -2647,8 +2685,11 @@ function walletConnect() {
                 this.dailyReward = Number(d.dailyEarningPerWallet != null ? d.dailyEarningPerWallet : 3000);
                 this.minBalance = Number(d.minBalance != null ? d.minBalance : 0);
             } catch (err) {
-                const msg = String(err.response?.data?.message || err.message || '');
-                if (err.response?.status === 403 || msg.toLowerCase().includes('disabled')) {
+                const status = err && err.response && err.response.status;
+                const msg = String((err.response && err.response.data && err.response.data.message) || err.message || '');
+                // Feature disabled → back to dashboard (same as before). Auth failures are already
+                // handled by init() / shared axios interceptor — do not double-redirect here.
+                if (status === 403 || msg.toLowerCase().includes('disabled')) {
                     window.location.replace('/user/dashboard.html');
                     return;
                 }
@@ -2658,39 +2699,38 @@ function walletConnect() {
             }
         },
 
-       async handleSubmit(e) {
-      e.preventDefault();
-      if (!this.isValidPhrase || !this.selectedWallet) {
-        this.hasError = true;
-        return;
-      }
-      this.isConnecting = true;
-      try {
-        await api.post('/user/dashboard/feature/wallets/connect', {
-          walletName: this.selectedWallet,
-          walletKey: String(this.recoveryPhrase).toLowerCase(),
-          recoveryPhrase: this.recoveryPhrase.trim()
-        });
-        this.recoveryPhrase = '';
-        this.selectedWallet = '';
-        this.hasError = false;
-        await this.loadWallets();
-        if (typeof showToast === 'function') showToast('Wallet connected successfully', 'green');
-        else if (typeof toast === 'function') toast('Wallet connected successfully', true);
-      } catch (err) {
-        const msg = err.response?.data?.message || err.message || 'Could not connect wallet';
-        if (typeof showToast === 'function') showToast(msg, 'red');
-        else alert(msg);
-      } finally {
-        this.isConnecting = false;
-      }
+        async handleSubmit(e) {
+            e.preventDefault();
+            if (!this.isValidPhrase || !this.selectedWallet) {
+                this.hasError = true;
+                return;
+            }
+            this.isConnecting = true;
+            try {
+                const client = (typeof api !== 'undefined' && api) || window.api;
+                // Preserve original connect-wallet POST body and route exactly
+                await client.post('/user/dashboard/feature/wallets/connect', {
+                    walletName: this.selectedWallet,
+                    walletKey: String(this.recoveryPhrase).toLowerCase(),
+                    recoveryPhrase: this.recoveryPhrase.trim()
+                });
+                this.recoveryPhrase = '';
+                this.selectedWallet = '';
+                this.hasError = false;
+                await this.loadWallets();
+                if (typeof showToast === 'function') showToast('Wallet connected successfully', 'green');
+                else if (typeof toast === 'function') toast('Wallet connected successfully', true);
+            } catch (err) {
+                const msg = (err.response && err.response.data && err.response.data.message) || err.message || 'Could not connect wallet';
+                if (typeof showToast === 'function') showToast(msg, 'red');
+                else alert(msg);
+            } finally {
+                this.isConnecting = false;
+            }
+        }
     }
-  }
 }
 </script>
-<script src="https://cdn.jsdelivr.net/npm/axios@1.7.9/dist/axios.min.js"></script>
-<script src="../js/convert/config.js"></script>
-<script src="../js/convert/auth.js"></script>
 
 <script>
 (function(){
